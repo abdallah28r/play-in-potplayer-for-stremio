@@ -403,17 +403,25 @@
 
   let lastActivation = 0;
   let activationSeq = 0; // a newer click cancels hints still pending from an older one
-  async function activate(opt) {
+  function tooSoon() {
     const now = Date.now();
-    if (now - lastActivation < 800) return;
+    if (now - lastActivation < 800) return true;
     lastActivation = now;
-    const seq = ++activationSeq;
+    return false;
+  }
 
+  // Our menu option was clicked.
+  function activate(opt) {
+    if (tooSoon()) return;
     const anchor = optionAnchors.get(opt) || findStreamAnchor(opt) || (recentContext() || {}).anchor;
     const href = anchor && anchor.getAttribute('href'); // read before the menu (and its link) closes
     closeMenu(opt);
     if (!href) { toast(TEXT.notStream, 'error'); return; }
+    playHref(href);
+  }
 
+  async function playHref(href) {
+    const seq = ++activationSeq;
     const entry = resolveHref(href);
     let result = entry.result || (await entry.promise);
     if (!result.ok) { toast(result.message, 'error', 9000); return; }
@@ -661,6 +669,59 @@
     if (!(lastContext && Date.now() - lastContext.time < 1000)) lastContext = null;
   }, { capture: true });
 
+  // ------------------------------------------------------------------ one-click play (setting)
+
+  // Off by default. When on, a plain left click (or Enter) on a stream row opens it in PotPlayer,
+  // exactly like "Play in PotPlayer". The menu's own "Play" still plays inside Stremio.
+  let directPlay = false;
+  try {
+    chrome.storage.local.get('directPlay', (r) => { directPlay = !!(r && r.directPlay === true); });
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === 'local' && changes.directPlay) directPlay = changes.directPlay.newValue === true;
+    });
+  } catch { /* extension reloaded, or the offline test page */ }
+
+  // A stream in the list, not the Trailer button and not an option inside a menu.
+  // Rows: "stream-gtKed" (new interface), "stream-container-…" (previous); the Trailer button
+  // is also a #/player/ link but has neither (verified on web.stremio.com, 2026-11-30).
+  function directRow(target) {
+    if (!directPlay || isOurs(target)) return null;
+    const anchor = findStreamAnchor(target);
+    if (!anchor || !/(^|\s)stream-/.test(typeof anchor.className === 'string' ? anchor.className : '')) return null;
+    if (MENU_SELECTORS.some((s) => anchor.closest(s) || (target.closest && target.closest(s)))) return null;
+    return anchor;
+  }
+
+  function directPlayEvent(e, anchor) {
+    e.stopImmediatePropagation();
+    e.preventDefault(); // no navigation to Stremio's player
+    if (tooSoon()) return;
+    playHref(anchor.getAttribute('href'));
+  }
+
+  // Stremio starts playback from the click (the row is a link), so only the click and the
+  // presses that belong to it are stopped; hovering and right-clicking work as before.
+  for (const type of ['mousedown', 'mouseup', 'pointerdown', 'pointerup']) {
+    window.addEventListener(type, (e) => {
+      if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && directRow(e.target)) e.stopImmediatePropagation();
+    }, { capture: true });
+  }
+  window.addEventListener('click', (e) => {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    const anchor = directRow(e.target);
+    if (anchor) directPlayEvent(e, anchor);
+  }, { capture: true });
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    const anchor = directRow(e.target);
+    if (anchor) directPlayEvent(e, anchor);
+  }, { capture: true });
+  // Start decoding while the pointer is on the row, so the click opens PotPlayer at once.
+  window.addEventListener('pointerover', (e) => {
+    const anchor = directRow(e.target);
+    if (anchor) { resolveHref(anchor.getAttribute('href')); checkHelper(); }
+  }, { capture: true, passive: true });
+
   // Stremio Web is a single-page React app: menus are created and destroyed without page
   // loads, so watch the DOM and inject whenever a stream menu appears (inject before paint).
   const observer = new MutationObserver((mutations) => {
@@ -721,5 +782,5 @@
   }
 
   // For the offline test page only.
-  window.__stremioPotPlayerTest = { decodeStream, analyzeStream, buildPotPlayerUri, streamSegment, playerRoute, collectSubtitles, langKey, langName };
+  window.__stremioPotPlayerTest = { decodeStream, analyzeStream, buildPotPlayerUri, streamSegment, playerRoute, collectSubtitles, langKey, langName, setDirectPlay: (on) => { directPlay = !!on; } };
 })();

@@ -57,6 +57,8 @@ The helper is a short PowerShell script (`subtitles-helper/host.ps1`) you can re
 
 Click the extension's icon in Chrome's toolbar to open its settings. If you don't see the icon, click the puzzle-piece icon first, then the extension.
 
+**Direct play in PotPlayer:** off by default. When it's on, a normal click on a stream opens it in PotPlayer, with subtitles if the [helper](#subtitles) is installed, just like **Play in PotPlayer**. To play a stream inside Stremio, right-click it and choose **Play**.
+
 **Supported sites:** the extension works on `web.stremio.com`. If you open Stremio Web at another address, for example your own copy of it, add that address here. Chrome asks you to allow each one. Reload that site's tab with `F5` afterwards.
 
 ## Messages

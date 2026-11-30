@@ -40,6 +40,41 @@ window.__runSppTests = async function () {
   clickEl(play);
   await sleep(200);
   results.originalPlay = [...window.__events];
+
+  // One-click play (setting): a left click on a row opens PotPlayer, not Stremio's player.
+  const T = window.__stremioPotPlayerTest;
+  const row = (label) => document.querySelector(`a[data-label="${label}"]`);
+  const clickRow = (label) => clickEl(row(label).querySelector('[class*="description"]') || row(label));
+  document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+
+  await sleep(900);
+  T.setDirectPlay(true);
+  window.__events.length = 0;
+  clickRow('http-url');
+  await sleep(300);
+  results.directOn = [...window.__events];
+
+  await sleep(900);
+  window.__events.length = 0;
+  await openMenu('http-url');
+  const play2 = [...document.querySelectorAll('[tabindex]')].find((el) => !el.closest('[data-spp-option]') && el.textContent.trim() === 'Play');
+  clickEl(play2);
+  await sleep(200);
+  results.directOnMenuPlay = [...window.__events];
+
+  await sleep(900);
+  window.__events.length = 0;
+  await openMenu('http-url');
+  if (opt()) clickEl(opt());
+  await sleep(300);
+  results.directOnMenuOption = [...window.__events];
+
+  await sleep(900);
+  T.setDirectPlay(false);
+  window.__events.length = 0;
+  clickRow('http-url');
+  await sleep(200);
+  results.directOff = [...window.__events];
   return results;
 };
 'loaded';

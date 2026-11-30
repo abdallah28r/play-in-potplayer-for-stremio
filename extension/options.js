@@ -129,7 +129,16 @@ async function remove(url) {
   render();
 }
 
+// One-click play (off by default). content.js reads it and follows changes at once.
+async function setupDirectPlay() {
+  const box = $('direct-play');
+  const { directPlay } = await chrome.storage.local.get('directPlay');
+  box.checked = directPlay === true;
+  box.addEventListener('change', () => chrome.storage.local.set({ directPlay: box.checked }));
+}
+
 $('version').textContent = chrome.runtime.getManifest().version;
+setupDirectPlay();
 $('add-form').addEventListener('submit', add);
 chrome.permissions.onAdded.addListener(render);
 chrome.permissions.onRemoved.addListener(render);
